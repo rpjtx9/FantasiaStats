@@ -1,18 +1,31 @@
 import argparse
 import json
-import shutil
+import sqlite3
 from datetime import datetime
-from pathlib import Path
 from fetch import fetch_all_players, save_snapshot, load_snapshot, get_latest_snapshots
 from analyze import level_distribution, level_distribution_by_class_grouped, job_popularity, active_players, summary
-from database import initialize_db, ingest_snapshot
+from database import DB_PATH, initialize_db, ingest_snapshot
 
-DB_PATH = Path("data/fantasia.db")
+SNAPSHOT_DIR = DB_PATH.parent / "snapshots"
 
 def backup_db():
-    if DB_PATH.exists():
-        shutil.copy2(DB_PATH, DB_PATH.with_suffix(".db.bak"))
-        print(f"Database backed up to {DB_PATH.with_suffix('.db.bak')}")
+    if not DB_PATH.exists():
+        return
+    backup_path = DB_PATH.with_suffix(".db.bak")
+    tmp_path = DB_PATH.with_suffix(".db.bak.tmp")
+    tmp_path.unlink(missing_ok=True)
+
+    # SQLite's backup API gives a consistent copy even if the site is writing.
+    # Write to a temp file first so a failed backup never destroys the last good one.
+    src = sqlite3.connect(DB_PATH)
+    dst = sqlite3.connect(tmp_path)
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
+    tmp_path.replace(backup_path)
+    print(f"Database backed up to {backup_path}")
 
 
 def run_fetch():
@@ -78,7 +91,7 @@ def run_analyze():
 
 def run_backfill():
     print("=== Backfilling Database from JSON Snapshots ===")
-    snapshots = sorted(Path("data/snapshots").glob("rankings_*.json"))
+    snapshots = sorted(SNAPSHOT_DIR.glob("rankings_*.json"))
 
     if not snapshots:
         print("No snapshots found.")

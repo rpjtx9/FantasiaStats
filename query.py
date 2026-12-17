@@ -87,7 +87,7 @@ def main():
     if args.player:
         print_player_progression(args.player, hours=args.hours)
     elif args.top:
-        print_top_players(args.top, hours=args.hours)
+        print_top_players(args.top)
 
 if __name__ == "__main__":
     main()

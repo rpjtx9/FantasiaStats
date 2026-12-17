@@ -1,88 +1,101 @@
 # Fantasia MapleStory Analytics
 
-A data pipeline for tracking and visualizing player statistics on the [Fantasia](https://fantasia.ms) MapleStory private server.
+A data pipeline and web dashboard for tracking player statistics on the [Fantasia](https://fantasia.ms) MapleStory private server. It takes regular snapshots of the rankings, stores them in SQLite, and serves charts, player profiles and guild pages from a Flask app.
 
 ---
 
-## Setup
+## Local Setup
 
-1. Install dependencies: `pip install requests matplotlib numpy pillow`
-2. Place class icons in `data/icons/` (beginner, warrior, magician, archer, thief, pirate as PNG)
-3. Edit `guild.py` to set your guild name and member list
-4. Run `python main.py --fetch` to collect your first snapshot
+1. Install dependencies: `pip install -r requirements.txt`
+2. Place class icons in `data/icons/` (beginner, warrior, magician, archer, thief, pirate as PNG; copies are in `raw/`)
+3. Run `python main.py --fetch` to create the database and collect a first snapshot. Activity data needs at least two snapshots.
+4. Run `python app.py` and open http://localhost:5000
+
+### Environment variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `DATA_DIR` | `data` | Folder holding the database, snapshots and icons |
+| `SECRET_KEY` | random per process | Signs guild login sessions. Set a fixed value in production, or logins break across gunicorn workers and restarts |
+| `PORT` | `5000` | Port used by `python app.py` (gunicorn ignores it) |
 
 ---
 
-## Usage
+## Command Line
 
-All commands are run via `main.py`.
-
-```
-python main.py [options]
-```
-
-### Arguments
+### `main.py`
 
 | Argument | Description |
 |---|---|
-| `--fetch` | Fetch current rankings from the Fantasia API and save a JSON snapshot |
-| `--analyze` | Process the latest snapshot into the database |
-| `--backfill` | Reprocess all saved JSON snapshots into the database from scratch |
-| `--visualize` | Generate all charts from the current database |
-| `--all` | Run fetch, analyze, and visualize in sequence |
-| `--hours N` | When used with `--visualize` or `--all`, compare against the snapshot closest to N hours ago instead of the previous snapshot |
+| `--fetch` | Fetch current rankings, save a JSON snapshot and add it to the database |
+| `--analyze` | Print a summary of the latest snapshot, compared with the one before it |
+| `--all` | Run `--fetch`, then `--analyze` |
+| `--backfill` | Add any JSON snapshots in `data/snapshots/` that aren't in the database yet |
 
-### Examples
+`--fetch`, `--all` and `--backfill` first copy the database to `fantasia.db.bak` in the data folder, replacing the previous copy.
+
+### `query.py`
 
 ```bash
-# Collect a new snapshot and generate all charts
-python main.py --all
-
-# Generate charts comparing the last 24 hours of activity
-python main.py --visualize --hours 24
-
-# Rebuild database from scratch after code changes
-python main.py --backfill
-
-# View a specific player's progression scorecard
+# Show a player's progression
 python query.py --player Lide
 
-# View a player's activity over the last 12 hours
+# Limit it to the last 12 hours
 python query.py --player Lide --hours 12
 
-# Print top 10 players by exp gained
+# Show the top 10 players by exp gained in the latest snapshot
 python query.py --top 10
 ```
 
 ---
 
-## Charts Generated
+## Managing Guilds
 
-All charts are saved under `data/charts/`. Most are saved in a timestamped subfolder matching the latest snapshot, so each run produces its own archive.
+Guilds live in the production database on `thousandsunny`, not in git. Manage them with `guild_admin.py` inside the `fantasia-rankings` container. Changes take effect immediately, with no push or rebuild.
 
-### Activity Summary (`activity_card.png`)
-A dashboard showing active and new players since the last snapshot (or `--hours` window). Displays class icons, class breakdowns, and top 5 players per job tier (1st/2nd/3rd/4th Job) with exp gained.
+### Add a guild
 
-### Guild Card (`guild/guild_YYYY-MM-DD.png`)
-Top 10 guild members ranked by exp gained, levels gained, quests completed, and cards collected over the comparison window. Guild members are defined in `guild.py`.
+1. Create the guild:
 
-### Active Player Distribution (`active_distribution.png`)
-Stacked bar chart showing level distribution of active players, color-coded by class (Warrior, Magician, Archer, Thief, Pirate, Beginner).
+   ```bash
+   ssh -t thousandsunny 'docker exec -it fantasia-rankings python3 guild_admin.py add "GuildName"'
+   ```
 
-### Level Distribution (`level_distribution.png`)
-Overall level distribution of all ranked players in 10-level buckets.
+   It prompts for a password, which becomes the guild's login. There is no default, the input is hidden, and it isn't confirmed, so type carefully and don't leave it blank. (`-p temppass` skips the prompt but leaves the password in your shell history.)
 
-### Level Distribution by Class (`level_distribution_*.png`)
-One chart per class showing advancement progression across branches (e.g. Fighter/Crusader/Hero for Warriors).
+2. Log in at `/guild/login` with the guild name and password, then add members on the roster page. The guild leader can do this, and can change the password there too.
 
-### Server Health (`server_health/server_health_YYYY-MM-DD.png`)
-Two line charts tracking total player count and active players per snapshot over time. Useful for spotting server growth trends and peak activity times.
+A guild doesn't appear in the public guild list until it has at least one member.
 
-### Player Scorecard (`players/player_NAME.png`)
-Individual player progression showing level history, exp gained per snapshot, and rank progression over time. Generated via `query.py --player`.
+### Other commands
 
-### Retention Heatmap (`retention/retention_YYYY-MM-DD.png`)
-Weekly cohort retention analysis. Shows what percentage of players first seen in a given week are still active in subsequent weeks. Requires multiple weeks of data to be meaningful.
+```bash
+# List all guilds with member counts
+ssh thousandsunny 'docker exec fantasia-rankings python3 guild_admin.py list'
+
+# Set a new password (passwords are hashed, so a forgotten one can't be looked up)
+ssh -t thousandsunny 'docker exec -it fantasia-rankings python3 guild_admin.py reset "GuildName"'
+```
+
+---
+
+## Website
+
+| Page | Shows |
+|---|---|
+| `/` | Dashboard: activity summary, level and class distribution, active players by level range, server health, retention heatmap |
+| `/activity/jobs` | Active players by branch and job |
+| `/jobs` | Job population, trends over time and level distribution by branch |
+| `/player` | Player search and profiles (level, exp, rank, quest and card progression), plus removed players |
+| `/guild` | Guild activity |
+| `/guild/login`, `/guild/roster` | Guild leader login and roster management |
+| `/exp-tracker` | Download page for the [EXP Tracker](ExpTracker/README.md) |
+
+Pages load their data from the `/api/...` routes in `app.py`.
+
+### EXP Tracker
+
+The EXP Tracker is a Windows overlay that players download from the site. To release a new version, put `FantasiaExpTracker-<version>.zip` in `ExpTracker/`, remove the old zip, and update the changelog in `templates/exp_tracker.html`. The page reads the version number from the filename.
 
 ---
 
@@ -90,35 +103,65 @@ Weekly cohort retention analysis. Shows what percentage of players first seen in
 
 ```
 FantasiaRankingsData/
-├── main.py          # Entry point - CLI arguments
-├── fetch.py         # API calls, saves JSON snapshots
-├── analyze.py       # Job definitions, exp table, exp calculations
-├── database.py      # SQLite operations
-├── query.py         # Player lookup and CLI queries
-├── visualize.py     # All chart generation functions
-├── guild.py         # Guild name and member list
-└── data/
-    ├── snapshots/   # Raw JSON snapshots (rankings_YYYY-MM-DD_HH-MM-SS.json)
-    ├── icons/       # Class icons (beginner/warrior/magician/archer/thief/pirate.png)
-    ├── charts/      # Generated charts
-    │   ├── YYYY-MM-DD_HH-MM-SS/   # Per-snapshot chart archives
-    │   ├── players/                # Individual player scorecards
-    │   ├── guild/                  # Daily guild cards
-    │   ├── server_health/          # Daily server health charts
-    │   └── retention/              # Weekly retention heatmaps
-    └── fantasia.db  # SQLite database
+├── app.py              # Flask website and JSON API
+├── main.py             # Data collection CLI
+├── fetch.py            # Rankings API calls, saves JSON snapshots
+├── analyze.py          # Job definitions, exp table, exp calculations
+├── database.py         # SQLite schema and ingestion
+├── query.py            # Player lookup CLI
+├── guild_admin.py      # Guild management CLI (add, reset password, list)
+├── templates/          # Website pages
+├── ExpTracker/         # EXP Tracker download and its README
+├── raw/                # Source class icons and early snapshots
+├── Dockerfile
+├── docker-compose.yml
+├── requirements.txt
+└── data/               # Not in git
+    ├── snapshots/      # Raw JSON snapshots (rankings_YYYY-MM-DD_HH-MM-SS.json, UTC)
+    ├── icons/          # Class icons
+    └── fantasia.db     # SQLite database
 ```
 
 ---
 
-## Automation
+## Deployment
 
-The project is designed to run automatically via Windows Task Scheduler. Recommended schedule:
+The site runs on `thousandsunny` as the `fantasia-rankings` Docker container, on port 5000.
 
-- **Midnight UTC** (6 PM local CST): `python main.py --all --hours 24`
-- **Noon UTC** (6 AM local CST): `python main.py --all --hours 12`
+- **Code:** cloned at `/soldier_dock/cosmos/fantasia/FantasiaStats` and copied into the image at build time, so a `git pull` alone changes nothing on the site.
+- **Data:** the clone's `data/` folder is mounted at `/data` in the container, so it survives rebuilds.
 
-Working directory should be set to the project root (`F:\Documents\Projects\FantasiaRankingsData`).
+To deploy a change, push it, then build the new image on the server:
+
+```bash
+cd /soldier_dock/cosmos/fantasia/FantasiaStats
+git pull
+sudo docker build -t fantasia-rankings .
+```
+
+Then recreate the container from the new image. Reuse the existing `SECRET_KEY` so guild leaders stay logged in; `docker inspect fantasia-rankings` shows it, so copy it before removing the container.
+
+```bash
+sudo docker stop fantasia-rankings && sudo docker rm fantasia-rankings
+sudo docker run -d --name fantasia-rankings --restart unless-stopped \
+  -p 5000:5000 \
+  -v /soldier_dock/cosmos/fantasia/FantasiaStats/data:/data \
+  -e DATA_DIR=/data -e SECRET_KEY=<existing key> \
+  fantasia-rankings
+```
+
+`docker-compose.yml` doesn't set `SECRET_KEY`, so add it there first if you deploy with Compose.
+
+### Scheduled fetches
+
+`ryan`'s crontab on `thousandsunny` fetches a snapshot twice a day, at 11:59 and 23:59 UTC:
+
+```
+59 11 * * * /usr/bin/mk-job fantasia-rankings docker exec -w /app fantasia-rankings python main.py --fetch >> /home/ryan/logs/fantasia-cron.log 2>&1
+59 23 * * * /usr/bin/mk-job fantasia-rankings docker exec -w /app fantasia-rankings python main.py --fetch >> /home/ryan/logs/fantasia-cron.log 2>&1
+```
+
+`mk-job` reports each run to Checkmk. Output goes to `~/logs/fantasia-cron.log`.
 
 ---
 
@@ -132,3 +175,9 @@ Working directory should be set to the project root (`F:\Documents\Projects\Fant
 
 **player_activity** — exp gained between snapshots
 - `id`, `snapshot_id`, `name`, `exp_gained`, `leveled_up`
+
+**guilds** — one row per guild
+- `id`, `name`, `password` (bcrypt hash)
+
+**guild_members** — guild rosters
+- `id`, `guild_id`, `player_name`
