@@ -5,7 +5,7 @@ Run: python app.py
 Then open: http://localhost:5000
 """
 
-from flask import Flask, render_template, jsonify, request, session, redirect, url_for, send_from_directory, abort
+from flask import Flask, render_template, jsonify, request, session, redirect, url_for, send_from_directory
 from pathlib import Path
 from datetime import datetime, timedelta
 import os
@@ -838,7 +838,17 @@ def api_players_deleted():
     latest_names = set(r[0] for r in cursor.fetchall())
 
     # Names that ever appeared but aren't in the latest
-    cursor.execute("SELECT DISTINCT name FROM players WHERE snapshot_id != ?", (latest_id,))
+    # Hop from name to name through idx_players_name. SELECT DISTINCT would read
+    # every row of the players table, which took ~50s at 8.8M rows.
+    cursor.execute("""
+        WITH RECURSIVE names(name) AS (
+            SELECT MIN(name) FROM players
+            UNION ALL
+            SELECT (SELECT MIN(p.name) FROM players p WHERE p.name > names.name)
+            FROM names WHERE names.name IS NOT NULL
+        )
+        SELECT name FROM names WHERE name IS NOT NULL
+    """)
     gone = [r[0] for r in cursor.fetchall() if r[0] not in latest_names]
 
     results = []
@@ -1108,31 +1118,6 @@ def guild_roster_set_password():
     conn.commit()
     conn.close()
     return jsonify({"ok": True})
-
-
-EXP_TRACKER_DIR = Path(__file__).parent / "ExpTracker"
-
-def _get_exp_tracker_file():
-    matches = sorted(EXP_TRACKER_DIR.glob("FantasiaExpTracker-*.zip"))
-    return matches[-1] if matches else None
-
-def _get_exp_tracker_version():
-    f = _get_exp_tracker_file()
-    if f:
-        # FantasiaExpTracker-0.1.1.zip -> 0.1.1
-        return f.stem.split("-", 1)[-1]
-    return "unknown"
-
-@app.route("/exp-tracker")
-def exp_tracker():
-    return render_template("exp_tracker.html", version=_get_exp_tracker_version())
-
-@app.route("/exp-tracker/download")
-def exp_tracker_download():
-    f = _get_exp_tracker_file()
-    if f is None:
-        abort(404)
-    return send_from_directory(EXP_TRACKER_DIR, f.name, as_attachment=True)
 
 
 if __name__ == "__main__":

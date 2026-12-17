@@ -89,13 +89,8 @@ ssh -t thousandsunny 'docker exec -it fantasia-rankings python3 guild_admin.py r
 | `/player` | Player search and profiles (level, exp, rank, quest and card progression), plus removed players |
 | `/guild` | Guild activity |
 | `/guild/login`, `/guild/roster` | Guild leader login and roster management |
-| `/exp-tracker` | Download page for the [EXP Tracker](ExpTracker/README.md) |
 
 Pages load their data from the `/api/...` routes in `app.py`.
-
-### EXP Tracker
-
-The EXP Tracker is a Windows overlay that players download from the site. To release a new version, put `FantasiaExpTracker-<version>.zip` in `ExpTracker/`, remove the old zip, and update the changelog in `templates/exp_tracker.html`. The page reads the version number from the filename.
 
 ---
 
@@ -111,7 +106,6 @@ FantasiaRankingsData/
 ├── query.py            # Player lookup CLI
 ├── guild_admin.py      # Guild management CLI (add, reset password, list)
 ├── templates/          # Website pages
-├── ExpTracker/         # EXP Tracker download and its README
 ├── raw/                # Source class icons and early snapshots
 ├── Dockerfile
 ├── docker-compose.yml

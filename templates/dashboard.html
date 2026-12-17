@@ -58,6 +58,23 @@ body::before {
   z-index: 9999;
 }
 
+/* ── Other community sites, kept outside the nav so they don't read as our pages ── */
+.community-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 5px 32px;
+  background: #070912;
+  border-bottom: 1px solid var(--border);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 13px;
+  color: var(--muted);
+}
+.community-bar a { color: #94a3b8; text-decoration: none; }
+.community-bar a:hover { color: var(--accent); }
+@media (max-width: 768px) { .community-bar { padding: 5px 16px; } }
+
 /* ── Nav ── */
 nav {
   position: sticky;
@@ -441,6 +458,34 @@ main { max-width: 1600px; margin: 0 auto; padding: 32px 24px; }
 .heatmap-table th { color: var(--muted); background: var(--surface); font-weight: 400; }
 .heatmap-table td { min-width: 54px; }
 .hm-empty { background: var(--surface); color: transparent; }
+.heatmap-table th:first-child, .heatmap-table td:first-child {
+  position: sticky; left: 0; background: var(--surface); white-space: nowrap;
+}
+/* All-weeks view: every column shares the card width, values move to the tooltip */
+.heatmap-table.compact { table-layout: fixed; width: 100%; }
+.heatmap-table.compact th, .heatmap-table.compact td {
+  min-width: 0; height: 16px; padding: 0; font-size: 11px; line-height: 1; overflow: hidden;
+}
+.heatmap-table.compact .hm-cohort { width: 64px; padding-left: 4px; }
+.heatmap-table.compact .hm-new { width: 44px; }
+
+/* ── Range toggles ── */
+.range-btns { display: flex; gap: 4px; margin-left: auto; }
+.range-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 13px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+.range-btn:hover, .range-btn.active { border-color: var(--accent); color: var(--accent); }
+.trend-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.trend-head .card-title { margin-bottom: 0; }
+.trend-now { font-family: 'Share Tech Mono', monospace; font-size: 14px; color: var(--muted); margin-top: 10px; min-height: 22px; }
+.trend-now b { color: var(--green); font-size: 20px; }
 
 /* ── Class pills ── */
 .class-pills {
@@ -501,16 +546,17 @@ main { max-width: 1600px; margin: 0 auto; padding: 32px 24px; }
 </head>
 <body>
 
+<div class="community-bar">
+  <span>Other Fantasia sites:</span>
+  <a href="https://fantasialib.com/" target="_blank" rel="noopener">Fantasialib ↗</a>
+  <a href="https://fantasia-tracker.app/" target="_blank" rel="noopener">Fantasia Tracker ↗</a>
+</div>
+
 <nav>
   <a href="/" style="text-decoration:none;"><div class="nav-logo">FantasiaStats<span>.win</span></div></a>
   <div class="nav-links">
-    <a href="#activity" class="active">Activity</a>
-    <a href="#levels">Levels</a>
-    <a href="#health">Server Health</a>
-    <a href="#retention">Retention</a>
     <a href="/guild">Guild ↗</a>
     <a href="/player">Player Lookup ↗</a>
-    <a href="/exp-tracker">EXP Tracker ↗</a>
   </div>
   <div class="nav-controls">
     <span style="font-size:13px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;margin-right:2px;">Window:</span>
@@ -530,10 +576,6 @@ main { max-width: 1600px; margin: 0 auto; padding: 32px 24px; }
   </button>
   <div class="nav-mobile-menu" id="nav-mobile-menu">
     <div style="display:flex;flex-wrap:wrap;gap:4px;padding-bottom:4px;">
-      <a href="#activity" style="color:var(--muted);text-decoration:none;font-size:14px;letter-spacing:.06em;text-transform:uppercase;padding:6px 12px;border-radius:4px;" onclick="closeMobileMenu()">Activity</a>
-      <a href="#levels" style="color:var(--muted);text-decoration:none;font-size:14px;letter-spacing:.06em;text-transform:uppercase;padding:6px 12px;border-radius:4px;" onclick="closeMobileMenu()">Levels</a>
-      <a href="#health" style="color:var(--muted);text-decoration:none;font-size:14px;letter-spacing:.06em;text-transform:uppercase;padding:6px 12px;border-radius:4px;" onclick="closeMobileMenu()">Health</a>
-      <a href="#retention" style="color:var(--muted);text-decoration:none;font-size:14px;letter-spacing:.06em;text-transform:uppercase;padding:6px 12px;border-radius:4px;" onclick="closeMobileMenu()">Retention</a>
       <a href="/guild" style="color:var(--muted);text-decoration:none;font-size:14px;letter-spacing:.06em;text-transform:uppercase;padding:6px 12px;border-radius:4px;">Guild ↗</a>
       <a href="/player" style="color:var(--muted);text-decoration:none;font-size:14px;letter-spacing:.06em;text-transform:uppercase;padding:6px 12px;border-radius:4px;">Player ↗</a>
     </div>
@@ -621,7 +663,15 @@ main { max-width: 1600px; margin: 0 auto; padding: 32px 24px; }
         </div>
       </div>
       <div class="card">
-        <div class="card-title">Active Players Per Day</div>
+        <div class="trend-head">
+          <div class="card-title">Active Players Per Day</div>
+          <div class="range-btns" id="active-range">
+            <button class="range-btn active" data-days="30">30d</button>
+            <button class="range-btn" data-days="90">90d</button>
+            <button class="range-btn" data-days="0">All</button>
+          </div>
+        </div>
+        <div class="trend-now" id="active-now"></div>
         <div class="chart-wrap" style="height:240px">
           <canvas id="chart-health-active"></canvas>
         </div>
@@ -634,6 +684,10 @@ main { max-width: 1600px; margin: 0 auto; padding: 32px 24px; }
     <div class="section-header">
       <div class="section-title">Retention Heatmap</div>
       <div class="section-badge">Weekly Cohorts</div>
+      <div class="range-btns" id="retention-range">
+        <button class="range-btn active" data-cohorts="12">Last 12 weeks</button>
+        <button class="range-btn" data-cohorts="0">All</button>
+      </div>
     </div>
     <div class="card">
       <div class="heatmap-wrap" id="retention-content">
@@ -1118,6 +1172,15 @@ async function loadActivity() {
   }).join('');
 }
 
+// Wires up a group of .range-btn buttons; onSelect gets the clicked button's dataset
+function bindRangeButtons(groupId, onSelect) {
+  const btns = document.querySelectorAll(`#${groupId} .range-btn`);
+  btns.forEach(btn => btn.onclick = () => {
+    btns.forEach(b => b.classList.toggle('active', b === btn));
+    onSelect(btn.dataset);
+  });
+}
+
 // ─── Server Health ────────────────────────────────────────────────────────────
 async function loadServerHealth() {
   const res = await fetch('/api/server_health');
@@ -1137,12 +1200,44 @@ async function loadServerHealth() {
   makeChart('chart-health-total', 'line', {
     labels: data.total.map(r => r.label),
     datasets: [{ data: data.total.map(r => r.total_players), borderColor: '#00d4ff', backgroundColor: 'rgba(0,212,255,0.08)', fill: true, tension: 0.3, pointRadius: 2 }],
-  }, { plugins: { datalabels: healthLabelStyle(data.total.length) } });
+  }, { plugins: { legend: { display: false }, datalabels: healthLabelStyle(data.total.length) } });
 
-  makeChart('chart-health-active', 'line', {
-    labels: data.active.map(r => r.label),
-    datasets: [{ data: data.active.map(r => r.active_count), borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.08)', fill: true, tension: 0.3, pointRadius: 2 }],
-  }, { plugins: { datalabels: healthLabelStyle(data.active.length) } });
+  if (!data.active.length) return;
+  const counts = data.active.map(r => r.active_count);
+  // Trailing 7-day average, computed over full history so short ranges start correctly
+  const averages = counts.map((_, i) => {
+    const week = counts.slice(Math.max(0, i - 6), i + 1);
+    return Math.round(week.reduce((a, b) => a + b, 0) / week.length);
+  });
+
+  const last = counts.length - 1;
+  let now = `<b>${counts[last].toLocaleString()}</b> on ${data.active[last].label} · 7-day avg ${averages[last].toLocaleString()}`;
+  if (last >= 13 && averages[last - 7] > 0) {
+    const change = Math.round((averages[last] / averages[last - 7] - 1) * 100);
+    now += ` (${change >= 0 ? '+' : ''}${change}% vs prior week)`;
+  }
+  document.getElementById('active-now').innerHTML = now;
+
+  function drawActive(days) {
+    const from = days ? Math.max(0, counts.length - days) : 0;
+    const shown = counts.length - from;
+    const daily = shown <= 31;
+    makeChart('chart-health-active', 'line', {
+      labels: data.active.slice(from).map(r => r.label),
+      datasets: [
+        { label: 'Daily', data: counts.slice(from), borderColor: daily ? '#10b981' : 'rgba(16,185,129,0.35)', backgroundColor: 'rgba(16,185,129,0.08)', fill: true, tension: 0.3, borderWidth: daily ? 2 : 1, pointRadius: daily ? 2 : 0 },
+        { label: '7-day avg', data: averages.slice(from), borderColor: '#f59e0b', tension: 0.3, borderWidth: 2, pointRadius: 0, datalabels: { display: false } },
+      ],
+    }, {
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: true, labels: { color: '#94a3b8', boxWidth: 14, boxHeight: 2 } },
+        datalabels: { ...healthLabelStyle(shown), display: ctx => daily && (shown - 1 - ctx.dataIndex) % 3 === 0 },
+      },
+    });
+  }
+  bindRangeButtons('active-range', d => drawActive(Number(d.days)));
+  drawActive(Number(document.querySelector('#active-range .active').dataset.days));
 }
 
 // ─── Guild Card ───────────────────────────────────────────────────────────────
@@ -1171,31 +1266,39 @@ async function loadRetention() {
   }
   function textColor(val) { return val >= 50 ? '#000' : '#fff'; }
 
-  const html = `
-    <table class="heatmap-table">
-      <thead>
-        <tr>
-          <th>Cohort</th>
-          <th>New Active</th>
-          ${d.week_labels.map(w => `<th>${w}</th>`).join('')}
-        </tr>
-      </thead>
-      <tbody>
-        ${d.matrix.map((row, i) => `
-          <tr>
-            <td style="text-align:left;color:#e2e8f0;font-weight:600">${d.cohort_labels[i]}</td>
-            <td style="color:var(--accent)">${d.new_active_players[i]}</td>
-            ${row.map(val => val === null
-              ? `<td class="hm-empty">—</td>`
-              : `<td style="background:${cellColor(val)};color:${textColor(val)};font-weight:600">${val}%</td>`
-            ).join('')}
-          </tr>
-        `).join('')}
-      </tbody>
-    </table>
-  `;
+  function drawHeatmap(cohortCount) {
+    const from = cohortCount ? Math.max(0, d.matrix.length - cohortCount) : 0;
+    const rows = d.matrix.slice(from);
+    // Drop trailing week columns that are empty for every cohort shown
+    const cols = Math.max(...rows.map(r => r.findLastIndex(v => v !== null))) + 1;
+    const compact = cols > 14;
 
-  document.getElementById('retention-content').innerHTML = html;
+    document.getElementById('retention-content').innerHTML = `
+      <table class="heatmap-table ${compact ? 'compact' : ''}">
+        <thead>
+          <tr>
+            <th class="hm-cohort">Cohort</th>
+            <th class="hm-new">${compact ? 'New' : 'New Active'}</th>
+            ${d.week_labels.slice(0, cols).map((w, i) => `<th>${compact ? (i % 4 === 0 ? i : '') : w}</th>`).join('')}
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map((row, i) => `
+            <tr>
+              <td class="hm-cohort" style="text-align:left;color:#e2e8f0;font-weight:600">${d.cohort_labels[from + i]}</td>
+              <td class="hm-new" style="color:var(--accent)">${d.new_active_players[from + i]}</td>
+              ${row.slice(0, cols).map((val, w) => val === null
+                ? `<td class="hm-empty">${compact ? '' : '—'}</td>`
+                : `<td title="${d.cohort_labels[from + i]}, ${d.week_labels[w]}: ${val}%" style="background:${cellColor(val)};color:${textColor(val)};font-weight:600">${compact ? '' : val + '%'}</td>`
+              ).join('')}
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+  }
+  bindRangeButtons('retention-range', b => drawHeatmap(Number(b.cohorts)));
+  drawHeatmap(Number(document.querySelector('#retention-range .active').dataset.cohorts));
 }
 
 // ─── Preset buttons ───────────────────────────────────────────────────────────
@@ -1241,18 +1344,6 @@ async function initDatePickers() {
   startEl.addEventListener('change', onDateChange);
   endEl.addEventListener('change', onDateChange);
 }
-
-// ─── Nav active link on scroll ────────────────────────────────────────────────
-const sections = document.querySelectorAll('section[id]');
-const navLinks = document.querySelectorAll('.nav-links a');
-const observer = new IntersectionObserver(entries => {
-  entries.forEach(e => {
-    if (e.isIntersecting) {
-      navLinks.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + e.target.id));
-    }
-  });
-}, { threshold: 0.3 });
-sections.forEach(s => observer.observe(s));
 
 // ─── Hamburger Menu ───────────────────────────────────────────────────────────
 const hamburger = document.getElementById('nav-hamburger');
