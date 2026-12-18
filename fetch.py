@@ -58,6 +58,27 @@ def get_next_action_id():
     return _cached_action_id, _cached_router_state
 
 
+RETRY_WAITS = [5, 15, 45]  # seconds to wait before each retry
+
+
+def post_with_retry(payload, headers):
+    """POST to the rankings endpoint, retrying timeouts, dropped connections and 5xx errors."""
+    for attempt, wait in enumerate([0] + RETRY_WAITS):
+        if wait:
+            time.sleep(wait)
+        try:
+            response = requests.post(URL, data=payload, headers=headers, timeout=30)
+            if response.status_code < 500:
+                response.raise_for_status()  # 4xx won't fix itself, so fail now
+                return response
+            error = requests.HTTPError(f"{response.status_code} Server Error", response=response)
+        except (requests.Timeout, requests.ConnectionError) as e:
+            error = e
+        if attempt < len(RETRY_WAITS):
+            print(f"  Request failed ({type(error).__name__}: {error}), retrying in {RETRY_WAITS[attempt]}s")
+    raise error
+
+
 def fetch_page(page, limit=100):
     action_id, router_state = get_next_action_id()
 
@@ -70,8 +91,7 @@ def fetch_page(page, limit=100):
     }
 
     payload = json.dumps([{"job": "all", "limit": limit, "page": page, "search": "", "sortBy": "level"}])
-    response = requests.post(URL, data=payload, headers=headers, timeout=30)
-    response.raise_for_status()
+    response = post_with_retry(payload, headers)
 
     # Parse the Next.js streaming response format
     # Lines starting with digits followed by ':' are JSON payloads

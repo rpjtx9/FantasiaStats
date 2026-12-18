@@ -105,6 +105,7 @@ FantasiaRankingsData/
 ├── database.py         # SQLite schema and ingestion
 ├── query.py            # Player lookup CLI
 ├── guild_admin.py      # Guild management CLI (add, reset password, list)
+├── pull_backup.sh      # Copies the server's database backup to backups/ (run on the desktop)
 ├── templates/          # Website pages
 ├── raw/                # Source class icons and early snapshots
 ├── Dockerfile
@@ -145,6 +146,21 @@ sudo docker run -d --name fantasia-rankings --restart unless-stopped \
 ```
 
 `docker-compose.yml` doesn't set `SECRET_KEY`, so add it there first if you deploy with Compose.
+
+### Backups
+
+Each `--fetch` first writes `data/fantasia.db.bak` on thousandsunny, on the same drive as the database. To keep copies elsewhere, the desktop runs `pull_backup.sh` daily at 00:15 UTC (shortly after the 23:59 fetch). It copies the backup into `backups/` (not in git), checks it isn't damaged, and keeps the newest 7 as `fantasia-YYYY-MM-DD_HHMM.db`.
+
+It runs from a systemd user timer, which catches up at next login if the desktop was off:
+
+```bash
+systemctl --user list-timers fantasia-backup.timer   # next and last run
+journalctl --user -u fantasia-backup.service         # output and errors
+```
+
+The unit files are `~/.config/systemd/user/fantasia-backup.{service,timer}`.
+
+To restore, stop the container, copy a backup over `data/fantasia.db` on thousandsunny, and start it again.
 
 ### Scheduled fetches
 

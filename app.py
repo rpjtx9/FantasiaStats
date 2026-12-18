@@ -185,7 +185,9 @@ def api_activity():
         ),
         ordered AS (
             SELECT p.name, p.snapshot_id, p.level,
-                   LAG(p.level) OVER (PARTITION BY p.name ORDER BY p.snapshot_id) AS prev_level
+                   -- level breaks ties: a player can appear twice in one snapshot if they
+                   -- level up mid-fetch, and must not look like a level drop (reroll)
+                   LAG(p.level) OVER (PARTITION BY p.name ORDER BY p.snapshot_id, p.level) AS prev_level
             FROM players p
             WHERE p.name IN (SELECT name FROM active_names)
         ),
@@ -280,7 +282,9 @@ def api_active_class_distribution():
         ),
         ordered AS (
             SELECT p.name, p.snapshot_id, p.level,
-                   LAG(p.level) OVER (PARTITION BY p.name ORDER BY p.snapshot_id) AS prev_level
+                   -- level breaks ties: a player can appear twice in one snapshot if they
+                   -- level up mid-fetch, and must not look like a level drop (reroll)
+                   LAG(p.level) OVER (PARTITION BY p.name ORDER BY p.snapshot_id, p.level) AS prev_level
             FROM players p
             WHERE p.name IN (SELECT name FROM active_names)
         ),
@@ -543,8 +547,12 @@ def api_player(name):
     conn = get_connection()
     cursor = conn.cursor()
 
-    # Resolve canonical name (case-insensitive match)
-    cursor.execute("SELECT DISTINCT name FROM players WHERE LOWER(name) = LOWER(?)", (name,))
+    # Resolve canonical name (case-insensitive match via idx_players_name_nocase),
+    # preferring an exact match when names differ only by case (e.g. "Beat" and "beat")
+    cursor.execute(
+        "SELECT name FROM players WHERE name = ? COLLATE NOCASE ORDER BY name = ? DESC LIMIT 1",
+        (name, name),
+    )
     canonical = cursor.fetchone()
     if canonical:
         name = canonical[0]
@@ -838,7 +846,7 @@ def api_players_deleted():
     latest_names = set(r[0] for r in cursor.fetchall())
 
     # Names that ever appeared but aren't in the latest
-    # Hop from name to name through idx_players_name. SELECT DISTINCT would read
+    # Hop from name to name through idx_players_name_snapshot. SELECT DISTINCT would read
     # every row of the players table, which took ~50s at 8.8M rows.
     cursor.execute("""
         WITH RECURSIVE names(name) AS (

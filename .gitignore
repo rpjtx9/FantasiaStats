@@ -8,3 +8,4 @@ data/icons
 __pycache__/
 *.pyc
 data/fantasia.db.bak.tmp
+backups/

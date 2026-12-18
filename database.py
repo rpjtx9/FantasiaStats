@@ -45,7 +45,12 @@ def initialize_db():
         );
 
         CREATE INDEX IF NOT EXISTS idx_players_snapshot ON players(snapshot_id);
-        CREATE INDEX IF NOT EXISTS idx_players_name ON players(name);
+        -- (name, snapshot_id, level) gives each player's history in order without
+        -- touching the table; it also covers lookups by name alone, so it
+        -- replaces the old idx_players_name
+        CREATE INDEX IF NOT EXISTS idx_players_name_snapshot ON players(name, snapshot_id, level);
+        DROP INDEX IF EXISTS idx_players_name;
+        CREATE INDEX IF NOT EXISTS idx_players_name_nocase ON players(name COLLATE NOCASE);
         CREATE INDEX IF NOT EXISTS idx_activity_snapshot ON player_activity(snapshot_id);
         CREATE INDEX IF NOT EXISTS idx_activity_name ON player_activity(name);
 
